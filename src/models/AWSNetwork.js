@@ -40,6 +40,19 @@ class AWSNetwork extends INetwork {
   }
 
   /**
+   * Obtiene información completa de la red incluyendo provider
+   * @returns {Object}
+   */
+  getInfo() {
+    return {
+      provider: 'AWS',
+      id: this.id,
+      region: this.region,
+      vpcId: this.vpcId
+    };
+  }
+
+  /**
    * Convierte el objeto a formato JSON para almacenamiento
    */
   toJSON() {

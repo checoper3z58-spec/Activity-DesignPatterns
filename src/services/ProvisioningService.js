@@ -5,26 +5,43 @@ const GCPFactory = require('../factories/GCPFactory');
 const OnPremiseFactory = require('../factories/OnPremiseFactory');
 const ProvisioningResult = require('../models/ProvisioningResult');
 const Logger = require('./Logger');
+const Director = require('../directors/Director');
+const AWSVirtualMachineBuilder = require('../builders/AWSVirtualMachineBuilder');
+const AzureVirtualMachineBuilder = require('../builders/AzureVirtualMachineBuilder');
+const GCPVirtualMachineBuilder = require('../builders/GCPVirtualMachineBuilder');
+const OnPremiseVirtualMachineBuilder = require('../builders/OnPremiseVirtualMachineBuilder');
 
 /**
- * Servicio principal de aprovisionamiento de recursos cloud
+ * ProvisioningService - Servicio principal de aprovisionamiento de recursos cloud
+ *
  * Aplica patrones de diseño y principios SOLID:
- * - Patrón Abstract Factory: crea familias de recursos relacionados (VM + Red + Disco)
- * - Patrón MVC: gestiona la lógica de negocio (capa de servicio)
+ * - Abstract Factory: crea familias de recursos relacionados (VM + Red + Disco)
+ * - Builder + Director: construcción paso a paso de VMs con configuraciones predefinidas
+ * - MVC: gestiona la lógica de negocio (capa de servicio)
  * - Single Responsibility: gestiona únicamente el aprovisionamiento
  * - Open/Closed: extensible a nuevos proveedores sin modificar código existente
- * - Dependency Inversion: depende de abstracciones (AbstractFactory)
+ * - Dependency Inversion: depende de abstracciones (AbstractFactory, IVirtualMachineBuilder)
  */
 class ProvisioningService {
   constructor() {
-    // Registro de factories concretos para cada proveedor
-    // Cada factory crea una familia completa de recursos (VM + Red + Disco)
+    // Registro de factories por proveedor (Abstract Factory)
     this.factories = {
       aws: new AWSFactory(),
       azure: new AzureFactory(),
       gcp: new GCPFactory(),
       onpremise: new OnPremiseFactory()
     };
+
+    // Registro de builders por proveedor (Builder Pattern)
+    this.builders = {
+      aws: new AWSVirtualMachineBuilder(),
+      azure: new AzureVirtualMachineBuilder(),
+      gcp: new GCPVirtualMachineBuilder(),
+      onpremise: new OnPremiseVirtualMachineBuilder()
+    };
+
+    // Director para orquestar la construcción (Director Pattern)
+    this.director = new Director(null);
   }
 
   /**
@@ -189,6 +206,92 @@ class ProvisioningService {
     }
 
     return data;
+  }
+
+  /**
+   * Aprovisiona una VM usando el patrón Builder + Director
+   * Método recomendado para crear VMs con configuraciones predefinidas
+   *
+   * @param {string} provider - Proveedor (aws, azure, gcp, onpremise)
+   * @param {string} vmType - Tipo de VM (standard, memory-optimized, compute-optimized)
+   * @param {string} size - Tamaño (small, medium, large)
+   * @param {Object} optionalParams - Parámetros opcionales (firewallRules, publicIP, iops, keyPairName)
+   * @returns {Promise<ProvisioningResult>}
+   */
+  async provisionWithBuilder(provider, vmType, size, optionalParams = {}) {
+    Logger.logRequest(provider, { vmType, size, ...optionalParams });
+
+    try {
+      const providerLower = provider.toLowerCase();
+      const builder = this.builders[providerLower];
+
+      if (!builder) {
+        throw new Error(`Proveedor '${provider}' no soportado`);
+      }
+
+      // Configurar el builder en el director
+      this.director.setBuilder(builder);
+
+      // Construir VM según el tipo usando el Director
+      let vmPackage;
+      switch (vmType.toLowerCase()) {
+        case 'standard':
+          vmPackage = this.director.constructStandardVM(providerLower, size, optionalParams);
+          break;
+        case 'memory-optimized':
+          vmPackage = this.director.constructMemoryOptimizedVM(providerLower, size, optionalParams);
+          break;
+        case 'compute-optimized':
+          vmPackage = this.director.constructComputeOptimizedVM(providerLower, size, optionalParams);
+          break;
+        default:
+          throw new Error(`Tipo de VM '${vmType}' no soportado. Use: standard, memory-optimized, compute-optimized`);
+      }
+
+      // Validar que el paquete sea válido
+      if (!vmPackage.isValid()) {
+        throw new Error('El paquete de VM construido no es válido');
+      }
+
+      // Extraer recursos del paquete
+      const vm = vmPackage.getVirtualMachine();
+      const network = vmPackage.getNetwork();
+      const disk = vmPackage.getDisk();
+
+      // Guardar en base de datos
+      await this.saveResourceFamily(vm, network, disk);
+
+      const result = new ProvisioningResult(
+        'success',
+        vm.getId(),
+        provider,
+        new Date()
+      );
+
+      // Obtener ID de la VM en la base de datos para logging
+      const { data: vmData } = await supabase
+        .from('virtual_machines')
+        .select('id')
+        .eq('vm_id', vm.getId())
+        .maybeSingle();
+
+      await Logger.logResult(result, vmData?.id, { vmType, size, ...optionalParams });
+
+      return result;
+
+    } catch (error) {
+      const result = new ProvisioningResult(
+        'error',
+        null,
+        provider,
+        new Date(),
+        error.message
+      );
+
+      await Logger.logResult(result, null, { vmType, size, ...optionalParams });
+
+      return result;
+    }
   }
 }
 

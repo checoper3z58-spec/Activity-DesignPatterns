@@ -42,6 +42,19 @@ class AWSDisk extends IDisk {
   }
 
   /**
+   * Obtiene información completa del disco incluyendo provider
+   * @returns {Object}
+   */
+  getInfo() {
+    return {
+      provider: 'AWS',
+      id: this.id,
+      region: this.region,
+      sizeGB: this.sizeGB
+    };
+  }
+
+  /**
    * Convierte el objeto a formato JSON para almacenamiento
    */
   toJSON() {

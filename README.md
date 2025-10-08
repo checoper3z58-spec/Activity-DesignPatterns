@@ -138,45 +138,39 @@ curl -X POST http://localhost:3000/api/provision \
   }'
 ```
 
-#### 2. Aprovisionar con Builder + Director (POST /api/provision/builder)
+#### 2. Aprovisionar con Builder + Director (POST /api/provision/builder) ⭐ RECOMENDADO
 
-El Director asigna automáticamente vCPU y RAM según tipo y tamaño.
+El Director asigna automáticamente vCPU y RAM según tipo y tamaño. Este método simplifica el aprovisionamiento usando configuraciones predefinidas.
 
 **Tipos de VM:**
-- `standard` - Propósito general
-- `memory-optimized` - Optimizada para memoria
-- `compute-optimized` - Optimizada para cómputo
+- `standard` - Propósito general (balanced CPU/Memory)
+- `memory-optimized` - Optimizada para memoria (high RAM)
+- `compute-optimized` - Optimizada para cómputo (high CPU)
 
 **Tamaños:**
-- `small`, `medium`, `large`
+- `small` - 2 vCPUs base
+- `medium` - 4 vCPUs base
+- `large` - 8 vCPUs base
 
-**Ejemplo AWS Standard Small (t3.medium: 2 vCPU, 4 GB RAM):**
+**Parámetros Opcionales:**
+- `firewallRules` - Array de reglas (["HTTP", "HTTPS", "SSH"])
+- `publicIP` - boolean (true/false)
+- `iops` - number (IOPS del disco)
+- `keyPairName` - string (nombre de la clave SSH)
+
+**Ejemplo AWS Standard Medium (m5.large: 2 vCPU, 8 GB RAM):**
 ```bash
 curl -X POST http://localhost:3000/api/provision/builder \
   -H "Content-Type: application/json" \
   -d '{
     "provider": "aws",
     "vmType": "standard",
-    "size": "small",
-    "region": "us-east-1",
-    "params": {
-      "vm": {
-        "vpcId": "vpc-123",
-        "ami": "ami-123",
-        "keyPairName": "my-key"
-      },
-      "network": {
-        "vpcId": "vpc-123",
-        "subnet": "10.0.1.0/24",
-        "securityGroup": "sg-web",
-        "firewallRules": ["HTTP", "HTTPS", "SSH"],
-        "publicIP": true
-      },
-      "disk": {
-        "volumeType": "gp3",
-        "encrypted": true,
-        "iops": 3000
-      }
+    "size": "medium",
+    "optionalParams": {
+      "firewallRules": ["HTTP", "HTTPS", "SSH"],
+      "publicIP": true,
+      "iops": 3000,
+      "keyPairName": "my-aws-key"
     }
   }'
 ```
@@ -189,50 +183,43 @@ curl -X POST http://localhost:3000/api/provision/builder \
     "provider": "azure",
     "vmType": "memory-optimized",
     "size": "medium",
-    "region": "eastus",
-    "params": {
-      "vm": {
-        "resourceGroup": "my-rg",
-        "imageReference": "UbuntuServer:20.04-LTS"
-      },
-      "network": {
-        "virtualNetwork": "my-vnet",
-        "subnetName": "default",
-        "networkSecurityGroup": "my-nsg",
-        "publicIP": false
-      },
-      "disk": {
-        "diskSku": "Premium_LRS",
-        "managedDisk": true
-      }
+    "optionalParams": {
+      "firewallRules": ["RDP", "SSH"],
+      "publicIP": false,
+      "iops": 5000,
+      "keyPairName": "azure-key"
     }
   }'
 ```
 
-**Ejemplo GCP Compute-Optimized Large (n2-highcpu-8: 8 vCPU, 8 GB RAM):**
+**Ejemplo GCP Compute-Optimized Small (n2-highcpu-2: 2 vCPU, 2 GB RAM):**
 ```bash
 curl -X POST http://localhost:3000/api/provision/builder \
   -H "Content-Type: application/json" \
   -d '{
     "provider": "gcp",
     "vmType": "compute-optimized",
-    "size": "large",
-    "region": "us-central1",
-    "params": {
-      "vm": {
-        "project": "my-project-123",
-        "image": "debian-11"
-      },
-      "network": {
-        "networkName": "default",
-        "subnetworkName": "default",
-        "firewallTag": "compute",
-        "publicIP": true
-      },
-      "disk": {
-        "diskType": "pd-ssd",
-        "autoDelete": true
-      }
+    "size": "small",
+    "optionalParams": {
+      "firewallRules": ["HTTP"],
+      "publicIP": true,
+      "iops": 2000
+    }
+  }'
+```
+
+**Ejemplo OnPremise Standard Small:**
+```bash
+curl -X POST http://localhost:3000/api/provision/builder \
+  -H "Content-Type: application/json" \
+  -d '{
+    "provider": "onpremise",
+    "vmType": "standard",
+    "size": "small",
+    "optionalParams": {
+      "firewallRules": ["SSH", "HTTP"],
+      "publicIP": false,
+      "keyPairName": "onprem-key"
     }
   }'
 ```
@@ -325,7 +312,8 @@ curl http://localhost:3000/api/logs
 ## Datos de Prueba
 
 El proyecto incluye archivos de prueba:
-- `vm-test-data.json` - Ejemplos con Builder + Director (12 configuraciones completas)
+- `builder-test-data.json` - Ejemplos con Builder + Director (4 configuraciones)
+- `vm-test-data.json` - Ejemplos adicionales de VMs
 - `test-data.json` - Ejemplos con Abstract Factory
 - `sample-data.json` - Datos de ejemplo adicionales
 
@@ -334,50 +322,50 @@ El proyecto incluye archivos de prueba:
 ```
 vm-provisioning-api/
 ├── src/
-│   ├── builders/                    # Patrón Builder
-│   │   ├── VirtualMachineBuilder.js    # Builder abstracto
-│   │   ├── AWSVirtualMachineBuilder.js
-│   │   ├── AzureVirtualMachineBuilder.js
-│   │   ├── GCPVirtualMachineBuilder.js
-│   │   └── OnPremiseVirtualMachineBuilder.js
-│   ├── directors/                   # Patrón Director
-│   │   └── Director.js                  # Orquesta la construcción
-│   ├── models/                      # Modelos de dominio
-│   │   ├── IVirtualMachine.js          # Interfaces
-│   │   ├── INetwork.js
-│   │   ├── IDisk.js
-│   │   ├── VirtualMachinePackage.js    # Producto del Builder
-│   │   ├── AWS*, Azure*, GCP*, OnPremise* (Implementaciones)
-│   │   └── ProvisioningResult.js
-│   ├── factories/                   # Abstract Factory pattern
-│   │   ├── AbstractFactory.js
-│   │   ├── AWSFactory.js
-│   │   ├── AzureFactory.js
-│   │   ├── GCPFactory.js
-│   │   └── OnPremiseFactory.js
-│   ├── controllers/                 # MVC Controllers
-│   │   └── ProvisioningController.js
-│   ├── services/                    # Lógica de negocio
-│   │   ├── ProvisioningService.js        # Con Abstract Factory
-│   │   ├── ProvisioningServiceBuilder.js # Con Builder + Director
-│   │   └── Logger.js
-│   ├── routes/                      # Express routes
-│   │   └── provisioning.routes.js
-│   ├── config/                      # Configuración
-│   │   ├── database.js
-│   │   └── swagger.js
-│   ├── app.js                       # Express app
-│   └── server.js                    # Entry point
-├── supabase/migrations/             # Migraciones de BD
+│   ├── builders/                         # Patrón Builder
+│   │   ├── IVirtualMachineBuilder.js        # Interface Builder
+│   │   ├── AWSVirtualMachineBuilder.js      # Builder AWS
+│   │   ├── AzureVirtualMachineBuilder.js    # Builder Azure
+│   │   ├── GCPVirtualMachineBuilder.js      # Builder GCP
+│   │   └── OnPremiseVirtualMachineBuilder.js # Builder OnPremise
+│   ├── directors/                        # Patrón Director
+│   │   └── Director.js                       # Orquesta construcción
+│   ├── models/                           # Modelos de dominio
+│   │   ├── IVirtualMachine.js               # Interface VM
+│   │   ├── INetwork.js                      # Interface Network
+│   │   ├── IDisk.js                         # Interface Disk
+│   │   ├── VirtualMachinePackage.js         # Producto Builder
+│   │   ├── AWS*, Azure*, GCP*, OnPremise*   # Implementaciones
+│   │   └── ProvisioningResult.js            # Resultado operación
+│   ├── factories/                        # Abstract Factory
+│   │   ├── AbstractFactory.js               # Factory abstracto
+│   │   ├── AWSFactory.js                    # Factory AWS
+│   │   ├── AzureFactory.js                  # Factory Azure
+│   │   ├── GCPFactory.js                    # Factory GCP
+│   │   └── OnPremiseFactory.js              # Factory OnPremise
+│   ├── controllers/                      # MVC Controllers
+│   │   └── ProvisioningController.js        # Controlador HTTP
+│   ├── services/                         # Lógica de negocio
+│   │   ├── ProvisioningService.js           # Servicio principal
+│   │   └── Logger.js                        # Sistema de logs
+│   ├── routes/                           # Express routes
+│   │   └── provisioning.routes.js           # Rutas API
+│   ├── config/                           # Configuración
+│   │   ├── database.js                      # Config Supabase
+│   │   └── swagger.js                       # Config Swagger
+│   ├── app.js                            # Express app
+│   └── server.js                         # Entry point
+├── supabase/migrations/                  # Migraciones BD
 │   ├── 20251007151213_create_vm_provisioning_schema.sql
 │   ├── 20251007152000_add_network_and_disk_tables.sql
 │   └── 20251008000000_add_vm_attributes.sql
-├── vm-test-data.json                # Datos de prueba Builder
-├── test-data.json                   # Datos de prueba Factory
-├── sample-data.json                 # Datos adicionales
-├── .env                             # Variables de entorno
-├── package.json
-└── README.md
+├── builder-test-data.json                # Datos prueba Builder
+├── vm-test-data.json                     # Datos prueba VMs
+├── test-data.json                        # Datos prueba Factory
+├── sample-data.json                      # Datos adicionales
+├── .env                                  # Variables entorno
+├── package.json                          # Dependencias npm
+└── README.md                             # Documentación
 ```
 
 ## Base de Datos
@@ -462,12 +450,12 @@ Asigna automáticamente vCPU y RAM según tipo de VM.
 
 ## Ejemplos de Uso
 
-Ver `vm-test-data.json` para ejemplos completos de:
-- 12 configuraciones predefinidas
+Ver `builder-test-data.json` para ejemplos completos de Builder + Director:
+- 4 configuraciones de ejemplo (una por proveedor)
 - Todos los proveedores (AWS, Azure, GCP, OnPremise)
-- Todos los tipos de VM (standard, memory-optimized, compute-optimized)
-- Todos los tamaños (small, medium, large)
-- Parámetros obligatorios y opcionales
+- Diferentes tipos de VM (standard, memory-optimized, compute-optimized)
+- Diferentes tamaños (small, medium, large)
+- Parámetros opcionales incluidos
 
 ## Requisitos Cumplidos
 

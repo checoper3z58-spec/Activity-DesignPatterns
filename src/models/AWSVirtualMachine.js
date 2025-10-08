@@ -41,6 +41,22 @@ class AWSVirtualMachine extends IVirtualMachine {
   }
 
   /**
+   * Obtiene información completa de la VM incluyendo provider
+   * @returns {Object}
+   */
+  getInfo() {
+    return {
+      provider: 'AWS',
+      id: this.id,
+      instanceType: this.instanceType,
+      vcpus: this.vcpus,
+      memoryGB: this.memoryGB,
+      region: this.region,
+      status: this.status
+    };
+  }
+
+  /**
    * Convierte la instancia a un objeto plano para persistencia
    * @returns {Object}
    */

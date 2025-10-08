@@ -1,138 +1,126 @@
 /**
- * Director que orquesta el proceso de construcción de VMs
- * Patrón Director: Define el orden y la lógica de construcción
+ * Director - Orquesta la construcción de máquinas virtuales usando el patrón Builder
  *
- * Responsable de:
- * - Determinar los valores de vCPU y RAM según el tipo de máquina
- * - Coordinar la llamada a los métodos del Builder en el orden correcto
- * - Aplicar políticas de construcción por proveedor y tipo de VM
+ * Responsabilidades:
+ * - Define políticas de construcción según tipo de VM y proveedor
+ * - Determina valores de vCPU y RAM según especificaciones cloud
+ * - Coordina la secuencia de llamadas al Builder
+ * - Aplica configuraciones específicas por proveedor
  *
  * Tipos de VM soportados:
- * - standard: Máquinas de propósito general
- * - memory-optimized: Optimizadas para memoria
- * - compute-optimized: Optimizadas para cómputo
+ * - Standard: Propósito general (balanced)
+ * - Memory-Optimized: Alta memoria RAM
+ * - Compute-Optimized: Alto CPU/disco
  */
 class Director {
   /**
-   * @param {VirtualMachineBuilder} builder - Builder a utilizar
+   * Constructor del Director
+   * @param {IVirtualMachineBuilder} builder - Builder específico del proveedor
    */
   constructor(builder) {
     this.builder = builder;
   }
 
   /**
-   * Cambia el builder que usa el director
-   * @param {VirtualMachineBuilder} builder - Nuevo builder
+   * Cambia el builder activo del director
+   * @param {IVirtualMachineBuilder} builder - Nuevo builder
    */
   setBuilder(builder) {
     this.builder = builder;
   }
 
   /**
-   * Construye una VM estándar (propósito general)
-   * @param {string} provider - Proveedor cloud
+   * Construye una VM estándar de propósito general
+   * Configuración balanceada entre CPU y memoria
+   * @param {string} provider - Proveedor (aws, azure, gcp, onpremise)
    * @param {string} size - Tamaño (small, medium, large)
-   * @param {string} region - Región
-   * @param {Object} additionalParams - Parámetros adicionales
-   * @returns {VirtualMachinePackage}
+   * @param {Object} params - Parámetros opcionales (firewallRules, publicIP, iops, keyPairName)
+   * @returns {VirtualMachinePackage} - Paquete completo de recursos
    */
-  constructStandardVM(provider, size, region, additionalParams = {}) {
+  constructStandardVM(provider, size, params = {}) {
     const config = this._getStandardConfig(provider, size);
 
-    this.builder.reset();
     this.builder
-      .setVMConfig(config.instanceType, config.vcpus, config.memoryGB, region)
+      .setVCPUs(config.vcpus)
+      .setMemoryGB(config.memoryGB)
       .setMemoryOptimization(false)
       .setDiskOptimization(false);
 
-    // Aplicar configuraciones adicionales
-    this._applyAdditionalConfig(provider, region, additionalParams);
+    this._applyOptionalParams(params);
 
-    return this.builder.build();
+    return this.builder.getResult();
   }
 
   /**
    * Construye una VM optimizada para memoria
-   * @param {string} provider - Proveedor cloud
+   * Alta capacidad de RAM para cargas intensivas en memoria
+   * @param {string} provider - Proveedor (aws, azure, gcp, onpremise)
    * @param {string} size - Tamaño (small, medium, large)
-   * @param {string} region - Región
-   * @param {Object} additionalParams - Parámetros adicionales
-   * @returns {VirtualMachinePackage}
+   * @param {Object} params - Parámetros opcionales
+   * @returns {VirtualMachinePackage} - Paquete completo de recursos
    */
-  constructMemoryOptimizedVM(provider, size, region, additionalParams = {}) {
+  constructMemoryOptimizedVM(provider, size, params = {}) {
     const config = this._getMemoryOptimizedConfig(provider, size);
 
-    this.builder.reset();
     this.builder
-      .setVMConfig(config.instanceType, config.vcpus, config.memoryGB, region)
+      .setVCPUs(config.vcpus)
+      .setMemoryGB(config.memoryGB)
       .setMemoryOptimization(true)
       .setDiskOptimization(false);
 
-    // Aplicar configuraciones adicionales
-    this._applyAdditionalConfig(provider, region, additionalParams);
+    this._applyOptionalParams(params);
 
-    return this.builder.build();
+    return this.builder.getResult();
   }
 
   /**
-   * Construye una VM optimizada para cómputo (disco)
-   * @param {string} provider - Proveedor cloud
+   * Construye una VM optimizada para cómputo
+   * Alto rendimiento de CPU y disco para cargas computacionales
+   * @param {string} provider - Proveedor (aws, azure, gcp, onpremise)
    * @param {string} size - Tamaño (small, medium, large)
-   * @param {string} region - Región
-   * @param {Object} additionalParams - Parámetros adicionales
-   * @returns {VirtualMachinePackage}
+   * @param {Object} params - Parámetros opcionales
+   * @returns {VirtualMachinePackage} - Paquete completo de recursos
    */
-  constructComputeOptimizedVM(provider, size, region, additionalParams = {}) {
+  constructComputeOptimizedVM(provider, size, params = {}) {
     const config = this._getComputeOptimizedConfig(provider, size);
 
-    this.builder.reset();
     this.builder
-      .setVMConfig(config.instanceType, config.vcpus, config.memoryGB, region)
+      .setVCPUs(config.vcpus)
+      .setMemoryGB(config.memoryGB)
       .setMemoryOptimization(false)
       .setDiskOptimization(true);
 
-    // Aplicar configuraciones adicionales
-    this._applyAdditionalConfig(provider, region, additionalParams);
+    this._applyOptionalParams(params);
 
-    return this.builder.build();
+    return this.builder.getResult();
   }
 
   /**
-   * Aplica configuraciones adicionales al builder
+   * Aplica parámetros opcionales al builder
    * @private
+   * @param {Object} params - Parámetros opcionales del usuario
    */
-  _applyAdditionalConfig(provider, region, params) {
-    // Configuración de VM
+  _applyOptionalParams(params) {
+    if (params.firewallRules) {
+      this.builder.setFirewallRules(params.firewallRules);
+    }
+
+    if (params.publicIP !== undefined) {
+      this.builder.setPublicIP(params.publicIP);
+    }
+
+    if (params.iops) {
+      this.builder.setIOPS(params.iops);
+    }
+
     if (params.keyPairName) {
-      this.builder.setKeyPair(params.keyPairName);
-    }
-
-    // Configurar valores específicos del proveedor para VM
-    Object.assign(this.builder.vmConfig, params.vm || {});
-
-    // Configuración de Red
-    const networkParams = params.network || {};
-    this.builder.setNetworkConfig(region, this._getNetworkDefaults(provider, networkParams));
-
-    if (networkParams.firewallRules) {
-      this.builder.setFirewallRules(networkParams.firewallRules);
-    }
-    if (networkParams.publicIP !== undefined) {
-      this.builder.setPublicIP(networkParams.publicIP);
-    }
-
-    // Configuración de Disco
-    const diskParams = params.disk || {};
-    const diskSize = diskParams.sizeGB || this._getDefaultDiskSize(params.vmType || 'standard');
-    this.builder.setDiskConfig(diskSize, region, this._getDiskDefaults(provider, diskParams));
-
-    if (diskParams.iops) {
-      this.builder.setIOPS(diskParams.iops);
+      this.builder.setKeyPairName(params.keyPairName);
     }
   }
 
   /**
-   * Obtiene configuración para VM estándar
+   * Configuraciones de VM estándar por proveedor y tamaño
+   * Basadas en especificaciones reales de cloud providers
    * @private
    */
   _getStandardConfig(provider, size) {
@@ -159,11 +147,12 @@ class Director {
       }
     };
 
-    return configs[provider][size] || configs[provider]['small'];
+    return configs[provider.toLowerCase()][size] || configs[provider.toLowerCase()]['small'];
   }
 
   /**
-   * Obtiene configuración para VM optimizada en memoria
+   * Configuraciones de VM optimizada en memoria
+   * Ratio memoria/CPU más alto para cargas RAM-intensive
    * @private
    */
   _getMemoryOptimizedConfig(provider, size) {
@@ -190,11 +179,12 @@ class Director {
       }
     };
 
-    return configs[provider][size] || configs[provider]['small'];
+    return configs[provider.toLowerCase()][size] || configs[provider.toLowerCase()]['small'];
   }
 
   /**
-   * Obtiene configuración para VM optimizada en cómputo
+   * Configuraciones de VM optimizada en cómputo
+   * Ratio CPU/memoria alto para procesamiento intensivo
    * @private
    */
   _getComputeOptimizedConfig(provider, size) {
@@ -221,79 +211,7 @@ class Director {
       }
     };
 
-    return configs[provider][size] || configs[provider]['small'];
-  }
-
-  /**
-   * Obtiene valores por defecto de red según proveedor
-   * @private
-   */
-  _getNetworkDefaults(provider, params) {
-    const defaults = {
-      aws: {
-        vpcId: params.vpcId || 'vpc-default',
-        subnet: params.subnet || '10.0.0.0/24',
-        securityGroup: params.securityGroup || 'sg-default'
-      },
-      azure: {
-        virtualNetwork: params.virtualNetwork || 'default-vnet',
-        subnetName: params.subnetName || 'default-subnet',
-        networkSecurityGroup: params.networkSecurityGroup || 'default-nsg'
-      },
-      gcp: {
-        networkName: params.networkName || 'default',
-        subnetworkName: params.subnetworkName || 'default',
-        firewallTag: params.firewallTag || 'default-tag'
-      },
-      onpremise: {
-        physicalInterface: params.physicalInterface || 'eth0',
-        vlanId: params.vlanId || 100,
-        firewallPolicy: params.firewallPolicy || 'default-policy'
-      }
-    };
-
-    return defaults[provider] || {};
-  }
-
-  /**
-   * Obtiene valores por defecto de disco según proveedor
-   * @private
-   */
-  _getDiskDefaults(provider, params) {
-    const defaults = {
-      aws: {
-        volumeType: params.volumeType || 'gp3',
-        encrypted: params.encrypted !== false
-      },
-      azure: {
-        diskSku: params.diskSku || 'Standard_LRS',
-        managedDisk: params.managedDisk !== false
-      },
-      gcp: {
-        diskType: params.diskType || 'pd-standard',
-        autoDelete: params.autoDelete !== false
-      },
-      onpremise: {
-        storagePool: params.storagePool || 'default-pool',
-        raidLevel: params.raidLevel || 'RAID5'
-      }
-    };
-
-    return defaults[provider] || {};
-  }
-
-  /**
-   * Obtiene tamaño por defecto de disco según tipo de VM
-   * @private
-   */
-  _getDefaultDiskSize(vmType) {
-    const sizes = {
-      'standard': 100,
-      'memory-optimized': 200,
-      'compute-optimized': 150
-    };
-
-    return sizes[vmType] || 100;
+    return configs[provider.toLowerCase()][size] || configs[provider.toLowerCase()]['small'];
   }
 }
 

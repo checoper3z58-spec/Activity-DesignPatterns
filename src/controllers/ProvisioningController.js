@@ -126,31 +126,55 @@ class ProvisioningController {
   }
 
   /**
-   * Aprovisiona VM usando Builder + Director
+   * Aprovisiona VM usando Builder + Director (MÉTODO RECOMENDADO)
    * POST /api/provision/builder
+   *
    * El Director asigna automáticamente vCPU y RAM según tipo y tamaño
+   * Ejemplo de request body:
+   * {
+   *   "provider": "aws",
+   *   "vmType": "standard",
+   *   "size": "medium",
+   *   "optionalParams": {
+   *     "firewallRules": ["HTTP", "HTTPS"],
+   *     "publicIP": true,
+   *     "iops": 3000,
+   *     "keyPairName": "my-key"
+   *   }
+   * }
+   *
    * @param {Request} req - Request de Express
    * @param {Response} res - Response de Express
    */
   async provisionWithBuilder(req, res) {
     try {
-      const { provider, vmType, size, region, params } = req.body;
+      const { provider, vmType, size, optionalParams } = req.body;
 
       // Validar parámetros requeridos
-      if (!provider || !vmType || !size || !region) {
+      if (!provider || !vmType || !size) {
         return res.status(400).json({
           error: 'Parámetros inválidos',
-          message: 'Se requieren: provider, vmType, size, region'
+          message: 'Se requieren: provider, vmType (standard|memory-optimized|compute-optimized), size (small|medium|large)',
+          example: {
+            provider: "aws",
+            vmType: "standard",
+            size: "medium",
+            optionalParams: {
+              firewallRules: ["HTTP", "HTTPS"],
+              publicIP: true,
+              iops: 3000,
+              keyPairName: "my-key"
+            }
+          }
         });
       }
 
       // Aprovisionar usando Builder + Director
-      const result = await this.serviceBuilder.provisionWithBuilder(
+      const result = await this.service.provisionWithBuilder(
         provider,
         vmType,
         size,
-        region,
-        params || {}
+        optionalParams || {}
       );
 
       if (result.status === 'error') {
@@ -166,7 +190,10 @@ class ProvisioningController {
         status: 'success',
         vmId: result.vmId,
         provider: result.provider,
-        timestamp: result.timestamp
+        vmType: vmType,
+        size: size,
+        timestamp: result.timestamp,
+        message: 'VM provisionada exitosamente usando Builder + Director'
       });
 
     } catch (error) {

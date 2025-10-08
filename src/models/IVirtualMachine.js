@@ -27,6 +27,14 @@ class IVirtualMachine {
   getStatus() {
     throw new Error("Método getStatus() debe ser implementado");
   }
+
+  /**
+   * Obtiene información completa de la VM
+   * @returns {Object} - Información incluyendo provider
+   */
+  getInfo() {
+    throw new Error("Método getInfo() debe ser implementado");
+  }
 }
 
 module.exports = IVirtualMachine;
